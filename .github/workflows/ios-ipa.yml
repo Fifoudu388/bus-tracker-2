@@ -11,7 +11,7 @@ on:
 jobs:
   build:
     name: Compiler l'IPA
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
@@ -23,13 +23,21 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
+      - name: Retirer l'API iOS 27 du widget
+        run: |
+          # systemExtraLargePortrait n'existe que dans le SDK iOS 27,
+          # absent du Xcode des runners GitHub. On retire la ligne
+          # avant de compiler, sans toucher au code de Kevin dans le fork.
+          sed -i '' '/systemExtraLargePortrait/d' apps/ios/BusTrackerWidget/BusTrackerWidgets.swift
+          grep -n "systemExtraLargePortrait" apps/ios/BusTrackerWidget/BusTrackerWidgets.swift || echo "Ligne retirée"
+
       - name: Compiler sans signature
         run: |
           cd apps/ios
           xcodebuild \
             -project BusTracker.xcodeproj \
             -scheme BusTracker \
-            -configuration Release \
+            -configuration Debug \
             -sdk iphoneos \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
