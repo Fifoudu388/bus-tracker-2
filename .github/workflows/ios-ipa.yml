@@ -8,6 +8,9 @@ name: iOS — IPA non signé
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Compiler l'IPA
@@ -28,13 +31,17 @@ jobs:
           # systemExtraLargePortrait n'existe que dans le SDK iOS 27,
           # absent du Xcode des runners GitHub. On retire la ligne
           # avant de compiler, sans toucher au code de Kevin dans le fork.
-          sed -i '' '/systemExtraLargePortrait/d' apps/ios/BusTrackerWidget/BusTrackerWidgets.swift
-          grep -n "systemExtraLargePortrait" apps/ios/BusTrackerWidget/BusTrackerWidgets.swift || echo "Ligne retirée"
-          # DirectionGroups est déclaré private mais instancié depuis un
-          # autre fichier : le compilateur du runner refuse, celui de
-          # Kevin (plus récent) laisse passer. On retire le private.
-          sed -i '' 's/private struct DirectionGroups/struct DirectionGroups/' apps/ios/BusTracker/Journeys/DirectionGroups.swift
-          grep -n "struct DirectionGroups" apps/ios/BusTracker/Journeys/DirectionGroups.swift
+          WIDGET=apps/ios/BusTrackerWidget/BusTrackerWidgets.swift
+          if [ -f "$WIDGET" ]; then
+            if grep -q "systemExtraLargePortrait" "$WIDGET"; then
+              sed -i '' '/systemExtraLargePortrait/d' "$WIDGET"
+              echo "Ligne systemExtraLargePortrait retirée"
+            else
+              echo "Rien à retirer dans le widget"
+            fi
+          else
+            echo "Fichier widget absent, étape ignorée"
+          fi
 
       - name: Compiler sans signature
         run: |
@@ -44,6 +51,7 @@ jobs:
             -scheme BusTracker \
             -configuration Debug \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -53,12 +61,28 @@ jobs:
 
       - name: Emballer l'IPA
         run: |
-          APP=$(find apps/ios/build/Build/Products -maxdepth 2 -name "*.app" | head -1)
+          APP=$(find apps/ios/build/Build/Products -maxdepth 2 -name "BusTracker.app" | head -1)
           echo "App trouvée : $APP"
+          if [ -z "$APP" ] || [ ! -d "$APP" ]; then
+            echo "::error::BusTracker.app introuvable dans les produits de compilation"
+            exit 1
+          fi
+          rm -rf Payload BusTracker.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/
-          zip -r BusTracker.ipa Payload
+          zip -r BusTracker.ipa Payload >/dev/null
           ls -lh BusTracker.ipa
+
+      - name: Vérifier le contenu de l'IPA
+        run: |
+          unzip -l BusTracker.ipa
+          echo "--- vérifications ---"
+          fail=0
+          unzip -l BusTracker.ipa | grep -q "Payload/BusTracker.app/" || { echo "::error::Payload/BusTracker.app absent"; fail=1; }
+          unzip -l BusTracker.ipa | grep -q "Payload/BusTracker.app/PlugIns/BusTrackerWidget.appex/" || { echo "::error::Widget BusTrackerWidget.appex absent"; fail=1; }
+          unzip -l BusTracker.ipa | grep -q "Payload/BusTracker.app/Watch/BusTrackerWatch.app/" || { echo "::error::App montre BusTrackerWatch.app absente"; fail=1; }
+          [ "$fail" -eq 0 ] && echo "IPA complète : app + widget + montre"
+          exit $fail
 
       - name: Publier l'IPA en artefact
         uses: actions/upload-artifact@v4
@@ -66,3 +90,17 @@ jobs:
           name: BusTracker-IPA
           path: BusTracker.ipa
           retention-days: 30
+
+      - name: Attacher l'IPA à une release GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ios-ipa-build-${{ github.run_number }}"
+          TITLE="Bus Tracker iOS — build ${{ github.run_number }}"
+          NOTES="IPA non signé compilé automatiquement depuis main (commit ${{ github.sha }}). À installer avec SideStore."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" BusTracker.ipa --clobber
+          else
+            gh release create "$TAG" BusTracker.ipa --title "$TITLE" --notes "$NOTES" --target "${{ github.sha }}"
+          fi
+          echo "Release : https://github.com/${{ github.repository }}/releases/tag/$TAG"
