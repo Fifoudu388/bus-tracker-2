@@ -43,6 +43,44 @@ jobs:
             echo "Fichier widget absent, étape ignorée"
           fi
 
+      - name: Découper DirectionGroups pour le compilateur
+        run: |
+          # Xcode 26.3 abandonne la vérification de type de l'expression
+          # chaînée de DirectionGroups.split (« unable to type-check this
+          # expression in reasonable time »). On la découpe en étapes
+          # typées, à comportement identique, sans modifier le dépôt.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("apps/ios/BusTrackerWidget/DirectionGroups.swift")
+          if not p.exists():
+              print("DirectionGroups absent, étape ignorée")
+              raise SystemExit(0)
+          s = p.read_text()
+          old = """\t\treturn groups
+          \t\t\t.map { group in
+          \t\t\t\t(group: group.sorted(), rank: sense(group)?.rank ?? 2, name: names(of: group.map { departures[$0] }).first ?? "")
+          \t\t\t}
+          \t\t\t.sorted { $0.rank == $1.rank ? $0.name.isOrdered(before: $1.name) : $0.rank < $1.rank }
+          \t\t\t.map { $0.group.map { items[$0] } }"""
+          new = """\t\tlet ranked: [(group: [Int], rank: Int, name: String)] = groups.map { group in
+          \t\t\tlet sorted: [Int] = group.sorted()
+          \t\t\tlet rank: Int = sense(group)?.rank ?? 2
+          \t\t\tlet groupDepartures: [Departure] = group.map { departures[$0] }
+          \t\t\tlet name: String = names(of: groupDepartures).first ?? ""
+          \t\t\treturn (group: sorted, rank: rank, name: name)
+          \t\t}
+          \t\tlet ordered: [(group: [Int], rank: Int, name: String)] = ranked.sorted { first, second in
+          \t\t\tif first.rank == second.rank { return first.name.isOrdered(before: second.name) }
+          \t\t\treturn first.rank < second.rank
+          \t\t}
+          \t\treturn ordered.map { entry -> [Item] in entry.group.map { items[$0] } }"""
+          if old in s:
+              p.write_text(s.replace(old, new))
+              print("DirectionGroups découpé")
+          else:
+              print("DirectionGroups déjà découpé ou modifié en amont : rien à faire")
+          PY
+
       - name: Compiler sans signature
         run: |
           cd apps/ios
