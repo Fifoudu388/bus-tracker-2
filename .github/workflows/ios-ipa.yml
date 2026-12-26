@@ -1,0 +1,55 @@
+# Workflow personnel du fork : compile l'app iOS en IPA non signé.
+# Lancement manuel uniquement (onglet Actions > Run workflow).
+# Ce fichier n'existe pas dans le dépôt de Kevin : la synchronisation
+# du fork (Sync fork) ne l'écrasera pas, elle fusionne les commits
+# amont sans supprimer les fichiers ajoutés ici.
+name: iOS — IPA non signé
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Compiler l'IPA
+    runs-on: macos-26
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Choisir le Xcode le plus récent
+        run: |
+          XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Xcode choisi : $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Compiler sans signature
+        run: |
+          cd apps/ios
+          xcodebuild \
+            -project BusTracker.xcodeproj \
+            -scheme BusTracker \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Emballer l'IPA
+        run: |
+          APP=$(find apps/ios/build/Build/Products -maxdepth 2 -name "*.app" | head -1)
+          echo "App trouvée : $APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -r BusTracker.ipa Payload
+          ls -lh BusTracker.ipa
+
+      - name: Publier l'IPA en artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BusTracker-IPA
+          path: BusTracker.ipa
+          retention-days: 30
