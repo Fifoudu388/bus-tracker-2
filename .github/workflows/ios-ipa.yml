@@ -30,6 +30,11 @@ jobs:
           # avant de compiler, sans toucher au code de Kevin dans le fork.
           sed -i '' '/systemExtraLargePortrait/d' apps/ios/BusTrackerWidget/BusTrackerWidgets.swift
           grep -n "systemExtraLargePortrait" apps/ios/BusTrackerWidget/BusTrackerWidgets.swift || echo "Ligne retirée"
+          # DirectionGroups est déclaré private mais instancié depuis un
+          # autre fichier : le compilateur du runner refuse, celui de
+          # Kevin (plus récent) laisse passer. On retire le private.
+          sed -i '' 's/private struct DirectionGroups/struct DirectionGroups/' apps/ios/BusTracker/Journeys/DirectionGroups.swift
+          grep -n "struct DirectionGroups" apps/ios/BusTracker/Journeys/DirectionGroups.swift
 
       - name: Compiler sans signature
         run: |
