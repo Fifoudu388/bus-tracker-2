@@ -11,7 +11,7 @@ on:
 jobs:
   build:
     name: Compiler l'IPA
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
