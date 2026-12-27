@@ -25,15 +25,27 @@ final class MapController: NSObject {
 	private static let reach = 24.0
 	private static let followedZooms = 10.0...19.0
 
-	@ObservationIgnored fileprivate let canvas = UIView()
-	@ObservationIgnored private let mapView = MKMapView()
-	@ObservationIgnored let vehicles: VehicleLayer
-	@ObservationIgnored let stops: StopLayer
-	@ObservationIgnored private let journeyPath: JourneyPathLayer
-	@ObservationIgnored let linePaths: LinePathLayer
-	@ObservationIgnored let calls: PathStopLayer
-	@ObservationIgnored private let lineStops: PathStopLayer
-	@ObservationIgnored private let labels: LabelLayout
+	// La carte et ses gestes ne sont construits qu'au premier affichage, une fois l'app lancée.
+	// Créés avant UIApplicationMain (dans le @State de l'App), ils gardent un dispatcher de
+	// touches différées nul et UIKit plante au premier pincement :
+	// -[__NSArrayM insertObject:atIndex:]: object cannot be nil dans _delayTouchesForEvent:inPhase:.
+	@ObservationIgnored private var canvasView: UIView?
+	fileprivate var canvas: UIView {
+		if let canvasView { return canvasView }
+		let view = UIView()
+		canvasView = view
+		install(in: view)
+		return view
+	}
+	@ObservationIgnored private var isInstalled = false
+	@ObservationIgnored private lazy var mapView = MKMapView()
+	@ObservationIgnored private lazy var vehicles = VehicleLayer(mapView: mapView, labels: labels)
+	@ObservationIgnored private lazy var stops = StopLayer(mapView: mapView, labels: labels)
+	@ObservationIgnored private lazy var journeyPath = JourneyPathLayer(mapView: mapView)
+	@ObservationIgnored private lazy var linePaths = LinePathLayer(mapView: mapView, stopLayer: lineStops)
+	@ObservationIgnored private lazy var calls = PathStopLayer(mapView: mapView, labels: labels, style: .journey)
+	@ObservationIgnored private lazy var lineStops = PathStopLayer(mapView: mapView, labels: labels, style: .lines)
+	@ObservationIgnored private lazy var labels = LabelLayout(mapView: mapView)
 
 	private(set) var visibleArea: VisibleArea?
 	private(set) var tracking = MKUserTrackingMode.none
@@ -57,7 +69,7 @@ final class MapController: NSObject {
 	@ObservationIgnored private var followedZoom: Double?
 	/// Couvre la carte en suivi, boussole comprise, et n'y reconnaît que le pincement. Le zoom de MapKit se ferait autour
 	/// des doigts, ou du milieu de l'écran : le véhicule s'écarterait.
-	@ObservationIgnored private let veil = UIView()
+	@ObservationIgnored private lazy var veil = UIView()
 	@ObservationIgnored private var pinched: Viewport?
 	@ObservationIgnored var onFollowedZoom: (Double) -> Void = { _ in }
 
@@ -70,14 +82,13 @@ final class MapController: NSObject {
 	@ObservationIgnored private var settling: Task<Void, Never>?
 
 	override init() {
-		labels = LabelLayout(mapView: mapView)
-		vehicles = VehicleLayer(mapView: mapView, labels: labels)
-		stops = StopLayer(mapView: mapView, labels: labels)
-		journeyPath = JourneyPathLayer(mapView: mapView)
-		calls = PathStopLayer(mapView: mapView, labels: labels, style: .journey)
-		lineStops = PathStopLayer(mapView: mapView, labels: labels, style: .lines)
-		linePaths = LinePathLayer(mapView: mapView, stopLayer: lineStops)
 		super.init()
+	}
+
+	/// Tout ce qui touche à UIKit est construit ici, quand SwiftUI affiche la carte : l'app tourne déjà.
+	private func install(in canvas: UIView) {
+		guard !isInstalled else { return }
+		isInstalled = true
 		mapView.delegate = self
 		vehicles.onGlide = { [unowned self] in vehicleGlided($0) }
 		mapView.isPitchEnabled = false
@@ -86,7 +97,7 @@ final class MapController: NSObject {
 		let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
 		tap.delegate = self
 		mapView.addGestureRecognizer(tap)
-		veil.isHidden = true
+		veil.isHidden = !isReservedToJourney
 		veil.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(handlePinch)))
 		// À côté de la carte et non dedans : MapKit y poserait sa boussole par-dessus.
 		for view in [mapView, veil] {
