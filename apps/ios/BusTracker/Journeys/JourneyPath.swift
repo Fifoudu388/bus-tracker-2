@@ -32,8 +32,15 @@ nonisolated struct JourneyPath: Equatable, Sendable {
 		progress(at: position.coordinate, traveled: position.distanceTraveled)
 	}
 
+	/// Un arrêt est au bord de la voie : son point sur le tracé, portions abandonnées comprises, à moins qu'il n'en soit loin.
+	func snapped(_ coordinate: CLLocationCoordinate2D) -> CLLocationCoordinate2D {
+		let reach = 60 * MKMapPointsPerMeterAtLatitude(coordinate.latitude)
+		let paths = [points] + cancelled.map { $0.map { MKMapPoint($0).vector } }
+		return MKMapPoint(coordinate).vector.snapped(to: paths, within: reach).map { MKMapPoint($0).coordinate } ?? coordinate
+	}
+
 	/// En mètres, depuis le début du tracé.
-	fileprivate func distance(to call: Call) -> Double? {
+	func distance(to call: Call) -> Double? {
 		guard let coordinate = call.coordinate, let total = lengths.last else { return nil }
 		return progress(at: coordinate, traveled: call.distanceTraveled) * total * MKMetersPerMapPointAtLatitude(coordinate.latitude)
 	}
@@ -65,11 +72,5 @@ nonisolated struct JourneyPath: Equatable, Sendable {
 			}
 		}
 		return best.length / total
-	}
-}
-
-nonisolated extension Journey {
-	func hasLeftOrigin(along path: JourneyPath?) -> Bool {
-		calls.first.map { $0.isBeyondOrigin(at: path?.distance(to: $0)) } ?? false
 	}
 }

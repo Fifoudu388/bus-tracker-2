@@ -22,10 +22,9 @@ android {
 
 	defaultConfig {
 		applicationId = "fr.kevinbioj.bustracker"
-		// Sous Android 12, les surfaces vitrées sont opaques : le flou (`RenderEffect`) n'y existe pas.
 		minSdk = 29
 		targetSdk = 37
-		versionCode = 8
+		versionCode = 12
 		versionName = "0.3"
 		// Téléphones et émulateurs actuels ; les autres architectures doubleraient la taille de l'app.
 		ndk.abiFilters += listOf("arm64-v8a", "x86_64")
@@ -73,6 +72,8 @@ android {
 dependencies {
 	implementation(platform("androidx.compose:compose-bom:2026.12.00"))
 	implementation("androidx.compose.foundation:foundation")
+	// Des milliers de pictogrammes, dont R8 ne garde que ceux de `ui/Symbols.kt`.
+	implementation("androidx.compose.material:material-icons-extended:1.7.8")
 	implementation("androidx.compose.material3:material3")
 	implementation("androidx.activity:activity-compose:1.13.1")
 	implementation("androidx.core:core-ktx:1.20.0")
