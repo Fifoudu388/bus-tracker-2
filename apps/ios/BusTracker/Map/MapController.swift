@@ -39,11 +39,11 @@ final class MapController: NSObject {
 	}
 	@ObservationIgnored private var isInstalled = false
 	@ObservationIgnored private lazy var mapView = MKMapView()
-	@ObservationIgnored private lazy var vehicles = VehicleLayer(mapView: mapView, labels: labels)
-	@ObservationIgnored private lazy var stops = StopLayer(mapView: mapView, labels: labels)
+	@ObservationIgnored lazy var vehicles = VehicleLayer(mapView: mapView, labels: labels)
+	@ObservationIgnored lazy var stops = StopLayer(mapView: mapView, labels: labels)
 	@ObservationIgnored private lazy var journeyPath = JourneyPathLayer(mapView: mapView)
-	@ObservationIgnored private lazy var linePaths = LinePathLayer(mapView: mapView, stopLayer: lineStops)
-	@ObservationIgnored private lazy var calls = PathStopLayer(mapView: mapView, labels: labels, style: .journey)
+	@ObservationIgnored lazy var linePaths = LinePathLayer(mapView: mapView, stopLayer: lineStops)
+	@ObservationIgnored lazy var calls = PathStopLayer(mapView: mapView, labels: labels, style: .journey)
 	@ObservationIgnored private lazy var lineStops = PathStopLayer(mapView: mapView, labels: labels, style: .lines)
 	@ObservationIgnored private lazy var labels = LabelLayout(mapView: mapView)
 
